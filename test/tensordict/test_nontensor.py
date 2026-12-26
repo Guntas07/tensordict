@@ -6926,6 +6926,27 @@ class TestUnbatchedTensor:
         assert "query" in td.keys()
 
 
+@pytest.mark.parametrize("op", ["lerp", "addcmul", "addcdiv"])
+@pytest.mark.parametrize("inplace", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_mixed_operands_skip_nested_metadata(op, inplace, reverse):
+    x = torch.tensor([1.0, 2.0])
+    td = TensorDict({"n": {"x": x, "label": "a"}}, [2])
+    y = torch.tensor([2.0, 4.0])
+    z = torch.tensor([0.25, 0.5])
+    expected = getattr(torch, op)(x, y, z)
+    operands = (
+        (TensorDict({"n": {"x": y}}, [2]), z)
+        if reverse
+        else (y, TensorDict({"n": {"x": z}}, [2]))
+    )
+    out = getattr(td, op + ("_" if inplace else ""))(*operands)
+    torch.testing.assert_close(out["n", "x"], expected)
+    assert out["n", "label"] == "a"
+    if inplace:
+        assert out["n", "x"].data_ptr() == x.data_ptr()
+
+
 if __name__ == "__main__":
     args, unknown = argparse.ArgumentParser().parse_known_args()
     pytest.main([__file__, "--capture", "no", "--exitfirst"] + unknown)

@@ -1154,15 +1154,16 @@ def _apply_pointwise(
         )
 
     tds = [other for flag, other in zip(is_td, others) if flag]
-    if inplace:
-        return td.apply_(leaf_fn, *tds, is_leaf=is_leaf)
-    # apply ignores the keys that only the others have; the dense ops raise
+    # Non-tensor entries have no leaves to pair. Allow missing branches
+    # during traversal only after checking all the tensor keys.
     keys = set(td.keys(True, True))
     for other in tds:
         other_keys = set(other.keys(True, True))
-        if other_keys != keys:
+        if not (keys <= other_keys if inplace else keys == other_keys):
             _mismatch_keys(keys, other_keys)
-    return td.apply(leaf_fn, *tds, propagate_lock=True, is_leaf=is_leaf)
+    if inplace:
+        return td.apply_(leaf_fn, *tds, is_leaf=is_leaf, default=None)
+    return td.apply(leaf_fn, *tds, propagate_lock=True, is_leaf=is_leaf, default=None)
 
 
 def _keyword_operand(other: Any, shape: torch.Size, path: tuple) -> Any:
