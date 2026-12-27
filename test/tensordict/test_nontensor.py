@@ -5508,6 +5508,25 @@ class TestSubclassFields:
     # #4211: an entry of a subclass keeps the fields that the subclass adds
     # wherever it keeps its value
 
+    def test_cat_common_fields(self, cls):
+        if cls is _SourceMeta:
+            pytest.skip("MetaData takes the tensorclass path")
+        scores = torch.ones(3)
+        entries = [
+            cls("cat", source="A", scores=scores, batch_size=[n]) for n in (2, 3)
+        ]
+        label = torch.cat(entries)
+        assert label.batch_size == (5,)
+        assert label.source == "A"
+        assert label.scores is scores
+
+        entries[1].source = "B"
+        label = torch.cat(
+            [TensorDict(label=e, batch_size=e.batch_size) for e in entries]
+        ).get("label")
+        assert label.source == "unknown"
+        assert label.scores is scores
+
     def test_cat_calls_own_empty(self, cls):
         # torch.cat of equal values calls the empty() of a class, as before
         class OwnEmpty(cls):

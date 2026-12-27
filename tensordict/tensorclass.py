@@ -8422,13 +8422,31 @@ class NonTensorData(NonTensorDataBase):
                     batch_size=result_batch_size, names=tensors[0]._maybe_names()
                 )
             else:
-                # Not empty(), which keeps the fields that a subclass adds: they
-                # can differ between the tensors
+                # A uniform result can keep fields shared by every input.
+                # Compare arbitrary objects by identity: equality can return
+                # a tensor or traverse a reference back to the parent.
+                common = {}
+                first = tensors[0]
+                if len(first._non_tensordict) > 3:
+                    common = first._added()
+                    for item in tensors[1:]:
+                        if type(item) is not type(first):
+                            common.clear()
+                            break
+                        for name, value in tuple(common.items()):
+                            other = item._non_tensordict.get(name, NO_DEFAULT)
+                            if other is not value and not (
+                                type(value) in _SCALAR_TYPES
+                                and type(other) is type(value)
+                                and other == value
+                            ):
+                                del common[name]
                 result = type(tensors[0])(
                     data=tensors[0].data,
                     batch_size=result_batch_size,
                     names=tensors[0]._maybe_names(),
                     device=tensors[0].device,
+                    **common,
                 )
         else:
             values = [value for tensor in tensors for value in tensor.unbind(dim)]
