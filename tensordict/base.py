@@ -9697,11 +9697,20 @@ class TensorDictBase(*_TENSORDICTBASE_MIXINS, MutableMapping, TensorCollection):
         ``RuntimeError``. Use ``fast=False`` or :meth:`~.update_at_` to write
         them.
 
+        .. warning::
+            When an index follows an ellipsis, changing ``fast`` can change
+            which elements are written. For an entry of shape ``[B, T, F]``
+            with batch size ``[B, T]``, ``(..., t)`` selects ``[:, t, :]`` with
+            ``fast=True``. With ``fast=False``, :meth:`~.update_at_` applies the
+            index to the entry itself and selects ``[:, :, t]``. If ``T == F``,
+            both writes can succeed. Use ``(slice(None), t)`` to write a time
+            step with either setting.
+
         Args:
             tensordict (TensorDictBase): the entries to copy. Their leading
                 dimensions are those of ``td[idx]``.
             idx (int, slice, torch.Tensor or tuple): the index to write at,
-                along the batch dimensions.
+                along the batch dimensions (see the warning about ellipses).
             non_blocking (bool, optional): if ``True``, copies between devices
                 can run asynchronously with respect to the host. Defaults to
                 ``False``.
@@ -9727,6 +9736,14 @@ class TensorDictBase(*_TENSORDICTBASE_MIXINS, MutableMapping, TensorCollection):
             >>> td = TensorDict(x=torch.zeros(3, 2), batch_size=[3])
             >>> _ = td.copy_at_(TensorDict(x=torch.ones(2), batch_size=[]), 1)
             >>> td["x"][:, 0]
+            tensor([0., 1., 0.])
+
+            >>> step = TensorDict(obs=torch.ones(2, 3), batch_size=[2])
+            >>> for fast in (True, False):
+            ...     td = TensorDict(obs=torch.zeros(2, 3, 3), batch_size=[2, 3])
+            ...     _ = td.copy_at_(step, (slice(None), 1), fast=fast)
+            ...     print(td["obs"][0, :, 0])
+            tensor([0., 1., 0.])
             tensor([0., 1., 0.])
         """
         if fast is None:
