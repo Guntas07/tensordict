@@ -1545,6 +1545,44 @@ def test_indexing_leaves_no_reference_cycle():
         gc.enable()
 
 
+@pytest.mark.parametrize(
+    "index",
+    [
+        [(0, 1), (1, 2)],
+        [range(2), range(1, 3)],
+        [np.array([0, 1]), np.array([1, 2])],
+    ],
+)
+@pytest.mark.parametrize("stack_dim", [None, 0, 1])
+def test_sequence_rows(index, stack_dim):
+    x = torch.arange(24).view(3, 4, 2)
+    td = TensorDict(x=x, batch_size=[3, 4])
+    if stack_dim is not None:
+        td = lazy_stack(list(td.unbind(stack_dim)), stack_dim)
+    result = td[index]
+    assert result.batch_size == (2, 2, 4)
+    torch.testing.assert_close(result["x"], x[(index,)])
+    torch.testing.assert_close(result.reshape(-1)["x"], x[(index,)].reshape(-1, 2))
+
+
+@pytest.mark.parametrize("index", [[(0, 2)], [[0, 2]]])
+def test_sequence_rows_broadcast_write(index):
+    td = TensorDict(x=torch.zeros(3, 4), batch_size=[3, 4])
+    source = TensorDict(x=torch.arange(4.0).view(1, 4), batch_size=[1, 4])
+    expected = td["x"].clone()
+    expected[(index,)] = source["x"]
+    td[index] = source
+    torch.testing.assert_close(td["x"], expected)
+    assert source.batch_size == (1, 4)
+
+
+def test_sequence_rows_incompatible_write():
+    td = TensorDict(x=torch.zeros(3, 4), batch_size=[3, 4])
+    with pytest.raises(RuntimeError, match="indexed destination"):
+        td[[(0, 2)]] = TensorDict(x=torch.ones(3, 4), batch_size=[3, 4])
+    assert not td["x"].any()
+
+
 if __name__ == "__main__":
     args, unknown = argparse.ArgumentParser().parse_known_args()
     pytest.main([__file__, "--capture", "no", "--exitfirst"] + unknown)

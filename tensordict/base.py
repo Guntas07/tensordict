@@ -63,6 +63,7 @@ from tensordict._indexing import (
     _expand_batch_ellipsis,
     _getitem_batch_size,
     _getitem_names,
+    _is_nested_list,
     _is_new_dim_index,
     _LIST_INDEX_MIN_LEN,
     _list_to_indices,
@@ -5613,6 +5614,16 @@ class TensorDictBase(*_TENSORDICTBASE_MIXINS, MutableMapping, TensorCollection):
                                 # the value cannot be expanded (e.g. a
                                 # TensorDictStore with a non-tensor entry):
                                 # raise the error below, as before
+                                pass
+                        elif isinstance(index, tuple) and any(
+                            _is_nested_list(i) for i in index
+                        ):
+                            # A list of pairs adds two index dimensions (#3922).
+                            # A source with a singleton dimension may still
+                            # broadcast to the selected rows, as it does in torch.
+                            try:
+                                broadcast = source.expand(indexed_bs)
+                            except RuntimeError:
                                 pass
                         if broadcast is None:
                             raise RuntimeError(

@@ -77,9 +77,19 @@ def _is_list_of_bools(index) -> bool:
     )
 
 
+def _is_nested_list(index):
+    if not isinstance(index, list) or not index:
+        return False
+    # The rows need not be lists. A scalar array has no row dimension.
+    row = index[0]
+    return isinstance(row, (list, tuple, range)) or (
+        isinstance(row, np.ndarray) and row.ndim > 0
+    )
+
+
 def _nested_list_to_tensor(index):
     """Converts a nested list index to a tensor, which is how torch reads it."""
-    if isinstance(index, list) and index and isinstance(index[0], list):
+    if _is_nested_list(index):
         return torch.tensor(index)
     return index
 
